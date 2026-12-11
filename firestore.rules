@@ -1,0 +1,112 @@
+rules_version = '2';
+
+// Every document lives under users/{uid}. A signed-in user can only read or write
+// their own subtree, and every write is validated server-side (never trust the client).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function data() { return request.resource.data; }
+    function isDate(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function isMoney(v) { return v is number && v > 0 && v <= 1000000000; }
+    function optString(d, key, max) { return !(key in d) || (d[key] is string && d[key].size() <= max); }
+
+    function validProfile(d) {
+      return d.keys().hasOnly(['displayName','email','currency','monthlyBudget','theme','reminderEnabled',
+                               'reminderTime','pinEnabled','pinHash','startDate','createdAt','updatedAt'])
+        && optString(d, 'displayName', 60)
+        && optString(d, 'email', 254)
+        && (!('currency' in d) || d.currency in ['INR','USD','EUR','GBP','AED','SGD','AUD','CAD','JPY'])
+        && (!('monthlyBudget' in d) || (d.monthlyBudget is number && d.monthlyBudget >= 0 && d.monthlyBudget <= 1000000000))
+        && (!('theme' in d) || d.theme in ['light','dark'])
+        && (!('reminderEnabled' in d) || d.reminderEnabled is bool)
+        && (!('reminderTime' in d) || (d.reminderTime is string && d.reminderTime.matches('^[0-9]{2}:[0-9]{2}$')))
+        && (!('pinEnabled' in d) || d.pinEnabled is bool)
+        && optString(d, 'pinHash', 64)
+        && (!('startDate' in d) || isDate(d.startDate));
+    }
+
+    function validTransaction(d) {
+      return d.keys().hasAll(['title','amount','type','category','date','paymentMethod'])
+        && d.keys().hasOnly(['title','amount','type','category','date','paymentMethod','description',
+                             'receiptPath','receiptUrl','recurringId','createdAt','updatedAt'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 100
+        && isMoney(d.amount)
+        && d.type in ['income','expense']
+        && d.category is string && d.category.size() > 0 && d.category.size() <= 60
+        && isDate(d.date)
+        && d.paymentMethod in ['cash','upi','debit_card','credit_card','bank_transfer']
+        && optString(d, 'description', 500)
+        && (!('receiptPath' in d) || (d.receiptPath is string && d.receiptPath.matches('^receipts/' + request.auth.uid + '/.*')))
+        && optString(d, 'receiptUrl', 2048)
+        && optString(d, 'recurringId', 60);
+    }
+
+    function validCategory(d) {
+      return d.keys().hasOnly(['name','icon','color','type','createdAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && d.icon is string && d.icon.size() <= 16
+        && d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$')
+        && d.type in ['income','expense'];
+    }
+
+    function validBudget(d) {
+      return d.keys().hasOnly(['amount','updatedAt']) && isMoney(d.amount);
+    }
+
+    function validGoal(d) {
+      return d.keys().hasOnly(['name','target','saved','targetDate','icon','createdAt','updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && isMoney(d.target)
+        && d.saved is number && d.saved >= 0 && d.saved <= 1000000000
+        && (d.targetDate == '' || isDate(d.targetDate))
+        && optString(d, 'icon', 16);
+    }
+
+    function validRecurring(d) {
+      return d.keys().hasOnly(['title','amount','type','category','paymentMethod','frequency','startDate',
+                               'endDate','description','active','lastGenerated','createdAt','updatedAt'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 100
+        && isMoney(d.amount)
+        && d.type in ['income','expense']
+        && d.category is string && d.category.size() <= 60
+        && d.paymentMethod in ['cash','upi','debit_card','credit_card','bank_transfer']
+        && d.frequency in ['daily','weekly','monthly']
+        && isDate(d.startDate)
+        && (d.endDate == '' || isDate(d.endDate))
+        && d.active is bool
+        && (!('lastGenerated' in d) || d.lastGenerated == '' || isDate(d.lastGenerated))
+        && optString(d, 'description', 500);
+    }
+
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validProfile(data());
+
+      match /transactions/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validTransaction(data());
+      }
+      match /categories/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validCategory(data());
+      }
+      match /budgets/{categoryId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validBudget(data());
+      }
+      match /goals/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validGoal(data());
+      }
+      match /recurring/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validRecurring(data());
+      }
+    }
+
+    // Deny everything else.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

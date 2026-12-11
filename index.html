@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#14213d" />
+  <title>Sign in · Paisa Expense Tracker</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231e3a8a'/><text x='16' y='22' font-size='18' text-anchor='middle' fill='white' font-family='Arial'>₹</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/auth.css" />
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}</script>
+  <script type="module" src="js/auth-pages.js"></script>
+</head>
+<body data-page="login">
+  <main class="auth-layout">
+    <section class="auth-aside" aria-hidden="true">
+      <div class="auth-brand"><div class="brand-mark">₹</div><strong>Paisa</strong></div>
+      <div class="auth-pitch">
+        <h2>Know where every rupee goes.</h2>
+        <ul>
+          <li><i data-icon="check"></i>Track income &amp; expenses in seconds</li>
+          <li><i data-icon="check"></i>Budgets with early warnings</li>
+          <li><i data-icon="check"></i>Charts, insights and savings goals</li>
+          <li><i data-icon="check"></i>PDF &amp; Excel reports</li>
+        </ul>
+      </div>
+      <small>Your data is private to your account.</small>
+    </section>
+    <section class="auth-panel">
+      <div class="auth-card">
+        <div class="auth-brand mobile-only"><div class="brand-mark">₹</div><strong>Paisa</strong></div>
+        <div id="config-warning" class="alert alert-warn" hidden>Firebase isn't configured yet. Add your project settings to <code>js/firebase-config.js</code> (see README.md).</div>
+        <h1>Welcome back</h1>
+        <p class="muted">Sign in to continue to your dashboard.</p>
+        <form id="auth-form" novalidate>
+          <label class="field"><span>Email</span><input name="email" type="email" autocomplete="email" required autofocus /><small class="field-error" data-for="email"></small></label>
+          <label class="field"><span>Password</span><div class="pw-field"><input name="password" type="password" autocomplete="current-password" required /><button type="button" class="pw-toggle" data-toggle-pw aria-label="Show password"><i data-icon="eye"></i></button></div><small class="field-error" data-for="password"></small></label>
+          <div class="auth-row">
+            <label class="check"><input type="checkbox" name="remember" checked /> Keep me signed in</label>
+            <a href="forgot-password.html" class="link">Forgot password?</a>
+          </div>
+          <p class="form-error" id="form-error" role="alert"></p>
+          <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+        </form>
+        <p class="auth-switch">New here? <a href="register.html" class="link">Create an account</a></p>
+      </div>
+    </section>
+  </main>
+  <div id="toast-root" aria-live="polite"></div>
+</body>
+</html>

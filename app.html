@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#14213d" />
+  <title>Dashboard · Paisa Expense Tracker</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231e3a8a'/><text x='16' y='22' font-size='18' text-anchor='middle' fill='white' font-family='Arial'>₹</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <script>
+    // Apply saved theme before first paint to avoid a flash.
+    try { document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <!-- Boot loader shown while Firebase checks the session -->
+  <div id="boot-loader" class="boot-loader">
+    <div class="brand-mark lg">₹</div>
+    <span class="spinner"></span>
+    <p id="boot-message">Loading your finances…</p>
+  </div>
+
+  <!-- Optional PIN lock -->
+  <div id="pin-lock" class="pin-lock" hidden>
+    <form id="pin-form" class="pin-card" autocomplete="off">
+      <div class="brand-mark lg"><i data-icon="lock"></i></div>
+      <h2>Enter your PIN</h2>
+      <p class="muted" id="pin-user"></p>
+      <input id="pin-input" name="pin" type="password" inputmode="numeric" maxlength="6" pattern="\d{4,6}" class="pin-input" aria-label="PIN" autocomplete="off" />
+      <p class="field-error" id="pin-error" role="alert"></p>
+      <button class="btn btn-primary btn-block" type="submit">Unlock</button>
+      <button class="btn btn-ghost btn-block" type="button" id="pin-signout">Forgot PIN? Sign out</button>
+    </form>
+  </div>
+
+  <div id="app" class="app-shell" hidden>
+    <!-- Sidebar (desktop) / drawer (mobile) -->
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark">₹</div>
+        <div><strong>Paisa</strong><small>Expense Tracker</small></div>
+        <button class="icon-btn sidebar-close" id="sidebar-close" aria-label="Close menu"><i data-icon="x"></i></button>
+      </div>
+      <nav class="nav">
+        <a href="#/dashboard" data-route="dashboard"><i data-icon="home"></i><span>Dashboard</span></a>
+        <a href="#/transactions" data-route="transactions"><i data-icon="list"></i><span>Transactions</span></a>
+        <a href="#/analytics" data-route="analytics"><i data-icon="pie"></i><span>Analytics</span></a>
+        <a href="#/budget" data-route="budget"><i data-icon="wallet"></i><span>Budget</span></a>
+        <a href="#/goals" data-route="goals"><i data-icon="target"></i><span>Savings Goals</span></a>
+        <a href="#/recurring" data-route="recurring"><i data-icon="repeat"></i><span>Recurring</span></a>
+        <a href="#/calendar" data-route="calendar"><i data-icon="calendar"></i><span>Calendar</span></a>
+        <a href="#/reports" data-route="reports"><i data-icon="file"></i><span>Reports</span></a>
+        <a href="#/categories" data-route="categories"><i data-icon="tag"></i><span>Categories</span></a>
+        <a href="#/settings" data-route="settings"><i data-icon="settings"></i><span>Settings</span></a>
+      </nav>
+      <div class="sidebar-user">
+        <div class="avatar" id="sidebar-avatar">?</div>
+        <div class="sidebar-user-text"><strong id="sidebar-name">—</strong><small id="sidebar-email"></small></div>
+        <button class="icon-btn" id="logout-btn" title="Sign out" aria-label="Sign out"><i data-icon="logout"></i></button>
+      </div>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open menu"><i data-icon="menu"></i></button>
+        <h1 class="page-title" id="page-title">Dashboard</h1>
+        <div class="topbar-actions">
+          <button class="btn btn-primary add-btn" id="add-tx-btn"><i data-icon="plus"></i><span>Add transaction</span></button>
+          <button class="icon-btn" id="notif-btn" aria-label="Notifications" aria-expanded="false">
+            <i data-icon="bell"></i><span class="badge" id="notif-count" hidden>0</span>
+          </button>
+          <button class="icon-btn" id="theme-btn" aria-label="Toggle dark mode"><i data-icon="moon"></i></button>
+          <a href="#/settings" class="avatar avatar-sm" id="topbar-avatar" title="Profile">?</a>
+        </div>
+        <div class="notif-panel" id="notif-panel" hidden>
+          <div class="notif-head"><strong>Notifications</strong></div>
+          <div id="notif-list"></div>
+        </div>
+      </header>
+
+      <main class="content" id="content">
+
+        <!-- ================= DASHBOARD ================= -->
+        <section class="view" data-view="dashboard" hidden>
+          <div class="view-header">
+            <div>
+              <h2 id="dash-greeting">Hello 👋</h2>
+              <p class="muted" id="dash-range-label"></p>
+            </div>
+            <div class="segmented" id="dash-period" role="group" aria-label="Summary period">
+              <button data-value="day">Daily</button>
+              <button data-value="week">Weekly</button>
+              <button data-value="month" class="active">Monthly</button>
+              <button data-value="year">Yearly</button>
+            </div>
+          </div>
+          <div id="dash-alerts"></div>
+          <div class="stat-grid">
+            <div class="stat-card">
+              <div class="stat-icon income"><i data-icon="arrowIn"></i></div>
+              <span class="stat-label">Total income</span>
+              <strong class="stat-value income-text" id="dash-income">—</strong>
+              <small class="muted" id="dash-income-sub"></small>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon expense"><i data-icon="arrowOut"></i></div>
+              <span class="stat-label">Total expenses</span>
+              <strong class="stat-value expense-text" id="dash-expense">—</strong>
+              <small class="muted" id="dash-expense-sub"></small>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon primary"><i data-icon="wallet"></i></div>
+              <span class="stat-label">Available balance</span>
+              <strong class="stat-value" id="dash-balance">—</strong>
+              <small class="muted">All-time income − expenses</small>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon savings"><i data-icon="piggy"></i></div>
+              <span class="stat-label" id="dash-savings-label">Monthly savings</span>
+              <strong class="stat-value" id="dash-savings">—</strong>
+              <small class="muted" id="dash-savings-sub"></small>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon warn"><i data-icon="today"></i></div>
+              <span class="stat-label">Today's expenses</span>
+              <strong class="stat-value" id="dash-today">—</strong>
+              <small class="muted" id="dash-today-sub"></small>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Monthly budget</h3><a href="#/budget" class="link">Manage</a></div>
+              <div id="dash-budget"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Where your money went</h3><span class="muted small" id="dash-cat-label"></span></div>
+              <div class="chart-wrap chart-sm"><canvas id="dash-cat-chart" aria-label="Expenses by category"></canvas></div>
+              <div id="dash-cat-empty"></div>
+            </div>
+          </div>
+
+          <div class="grid-2-1">
+            <div class="card">
+              <div class="card-head"><h3>Recent transactions</h3><a href="#/transactions" class="link">View all</a></div>
+              <div class="tx-list" id="dash-recent"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Smart insights</h3><a href="#/analytics" class="link">More</a></div>
+              <div id="dash-insights" class="insight-list"></div>
+              <div id="dash-upcoming"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= TRANSACTIONS ================= -->
+        <section class="view" data-view="transactions" hidden>
+          <div class="card filters">
+            <div class="search-field">
+              <i data-icon="search"></i>
+              <input type="search" id="tx-search" placeholder="Search by title…" aria-label="Search transactions" />
+            </div>
+            <select id="tx-type" aria-label="Filter by type">
+              <option value="">All types</option>
+              <option value="income">Income</option>
+              <option value="expense">Expense</option>
+            </select>
+            <select id="tx-category" aria-label="Filter by category"><option value="">All categories</option></select>
+            <label class="inline-field"><span>From</span><input type="date" id="tx-from" /></label>
+            <label class="inline-field"><span>To</span><input type="date" id="tx-to" /></label>
+            <select id="tx-sort" aria-label="Sort">
+              <option value="date-desc">Newest first</option>
+              <option value="date-asc">Oldest first</option>
+              <option value="amount-desc">Amount: high → low</option>
+              <option value="amount-asc">Amount: low → high</option>
+            </select>
+            <button class="btn btn-ghost" id="tx-reset">Reset</button>
+          </div>
+          <div class="summary-strip">
+            <div><span>Income</span><strong class="income-text" id="tx-sum-income">—</strong></div>
+            <div><span>Expenses</span><strong class="expense-text" id="tx-sum-expense">—</strong></div>
+            <div><span>Net</span><strong id="tx-sum-net">—</strong></div>
+            <div><span>Transactions</span><strong id="tx-sum-count">—</strong></div>
+          </div>
+          <div class="card">
+            <div class="tx-list" id="tx-list"></div>
+            <div class="center"><button class="btn btn-ghost" id="tx-more" hidden>Show more</button></div>
+          </div>
+        </section>
+
+        <!-- ================= ANALYTICS ================= -->
+        <section class="view" data-view="analytics" hidden>
+          <div class="stat-grid stat-grid-4">
+            <div class="stat-card"><span class="stat-label">Highest spending category</span><strong class="stat-value" id="an-top-cat">—</strong><small class="muted" id="an-top-cat-sub"></small></div>
+            <div class="stat-card"><span class="stat-label">This month vs last month</span><strong class="stat-value" id="an-mom">—</strong><small class="muted" id="an-mom-sub"></small></div>
+            <div class="stat-card"><span class="stat-label">Average daily spend</span><strong class="stat-value" id="an-avg">—</strong><small class="muted">This month</small></div>
+            <div class="stat-card"><span class="stat-label">Savings rate</span><strong class="stat-value" id="an-rate">—</strong><small class="muted" id="an-rate-sub">This month</small></div>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Expenses by category</h3>
+                <select id="an-pie-range" class="select-sm" aria-label="Category chart period">
+                  <option value="month">This month</option>
+                  <option value="last">Last month</option>
+                  <option value="year">This year</option>
+                  <option value="all">All time</option>
+                </select>
+              </div>
+              <div class="chart-wrap"><canvas id="an-pie"></canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Weekly spending</h3><span class="muted small">Last 8 weeks</span></div>
+              <div class="chart-wrap"><canvas id="an-weekly"></canvas></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Income vs expenses</h3><span class="muted small">Last 12 months</span></div>
+            <div class="chart-wrap chart-lg"><canvas id="an-line"></canvas></div>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Monthly comparison</h3><span class="muted small" id="an-compare-label"></span></div>
+              <div class="chart-wrap"><canvas id="an-compare"></canvas></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Savings trend</h3><span class="muted small">Monthly savings</span></div>
+              <div class="chart-wrap"><canvas id="an-savings"></canvas></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Smart spending insights</h3><span class="pill pill-muted">Rule-based · AI-ready</span></div>
+            <div id="an-insights" class="insight-list insight-grid"></div>
+          </div>
+        </section>
+
+        <!-- ================= BUDGET ================= -->
+        <section class="view" data-view="budget" hidden>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Monthly budget</h3><span class="muted small" id="budget-month"></span></div>
+              <form id="budget-form" class="inline-form" novalidate>
+                <label class="field grow">
+                  <span>Monthly spending limit</span>
+                  <input type="number" name="amount" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 10000" />
+                  <small class="field-error" data-for="amount"></small>
+                </label>
+                <button class="btn btn-primary" type="submit">Save budget</button>
+              </form>
+              <div id="budget-overview"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Budget health</h3></div>
+              <div id="budget-health"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Category budgets</h3>
+              <span class="muted small">Set limits for individual categories</span>
+            </div>
+            <div id="budget-categories" class="budget-cat-list"></div>
+          </div>
+        </section>
+
+        <!-- ================= GOALS ================= -->
+        <section class="view" data-view="goals" hidden>
+          <div class="view-header">
+            <div><h2>Savings goals</h2><p class="muted" id="goals-summary"></p></div>
+            <button class="btn btn-primary" id="goal-add"><i data-icon="plus"></i>New goal</button>
+          </div>
+          <div id="goals-list" class="goal-grid"></div>
+        </section>
+
+        <!-- ================= RECURRING ================= -->
+        <section class="view" data-view="recurring" hidden>
+          <div class="view-header">
+            <div><h2>Recurring transactions</h2><p class="muted">Rent, bills and subscriptions are added automatically on each due date — never twice.</p></div>
+            <button class="btn btn-primary" id="rec-add"><i data-icon="plus"></i>New recurring</button>
+          </div>
+          <div class="card" id="rec-upcoming-card">
+            <div class="card-head"><h3>Upcoming in the next 7 days</h3></div>
+            <div id="rec-upcoming"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>All recurring rules</h3></div>
+            <div id="rec-list" class="rec-list"></div>
+          </div>
+        </section>
+
+        <!-- ================= CALENDAR ================= -->
+        <section class="view" data-view="calendar" hidden>
+          <div class="stat-grid stat-grid-4">
+            <div class="stat-card"><span class="stat-label">No-spend days</span><strong class="stat-value income-text" id="cal-nospend">—</strong><small class="muted" id="cal-nospend-sub"></small></div>
+            <div class="stat-card"><span class="stat-label">Current no-spend streak</span><strong class="stat-value" id="cal-streak">—</strong><small class="muted">days</small></div>
+            <div class="stat-card"><span class="stat-label">Month expenses</span><strong class="stat-value expense-text" id="cal-total">—</strong><small class="muted" id="cal-total-sub"></small></div>
+            <div class="stat-card"><span class="stat-label">Biggest spending day</span><strong class="stat-value" id="cal-max">—</strong><small class="muted" id="cal-max-sub"></small></div>
+          </div>
+          <div class="calendar-layout">
+            <div class="card">
+              <div class="cal-head">
+                <button class="icon-btn" id="cal-prev" aria-label="Previous month"><i data-icon="left"></i></button>
+                <h3 id="cal-title"></h3>
+                <button class="icon-btn" id="cal-next" aria-label="Next month"><i data-icon="right"></i></button>
+                <button class="btn btn-ghost btn-sm" id="cal-today">Today</button>
+              </div>
+              <div class="cal-grid cal-weekdays"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+              <div class="cal-grid" id="cal-grid"></div>
+              <div class="cal-legend"><span><i class="dot dot-nospend"></i>No-spend day</span><span><i class="dot dot-expense"></i>Expenses</span><span><i class="dot dot-income"></i>Income</span></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3 id="cal-day-title">Select a day</h3>
+                <button class="btn btn-ghost btn-sm" id="cal-day-add"><i data-icon="plus"></i>Add</button>
+              </div>
+              <div id="cal-day-list" class="tx-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= REPORTS ================= -->
+        <section class="view" data-view="reports" hidden>
+          <div class="card">
+            <div class="report-controls">
+              <label class="field">
+                <span>Report type</span>
+                <select id="rep-type">
+                  <option value="day">Daily expense report</option>
+                  <option value="week">Weekly expense report</option>
+                  <option value="month" selected>Monthly financial report</option>
+                  <option value="year">Yearly expense report</option>
+                  <option value="category">Category-wise expense report</option>
+                </select>
+              </label>
+              <label class="field" data-rep="day week"><span>Date</span><input type="date" id="rep-date" /></label>
+              <label class="field" data-rep="month"><span>Month</span><input type="month" id="rep-month" /></label>
+              <label class="field" data-rep="year"><span>Year</span><select id="rep-year"></select></label>
+              <label class="field" data-rep="category"><span>From</span><input type="date" id="rep-from" /></label>
+              <label class="field" data-rep="category"><span>To</span><input type="date" id="rep-to" /></label>
+              <div class="report-actions">
+                <button class="btn btn-outline" id="rep-pdf"><i data-icon="download"></i>PDF</button>
+                <button class="btn btn-outline" id="rep-xlsx"><i data-icon="download"></i>Excel</button>
+              </div>
+            </div>
+          </div>
+          <div id="rep-preview"></div>
+        </section>
+
+        <!-- ================= CATEGORIES ================= -->
+        <section class="view" data-view="categories" hidden>
+          <div class="view-header">
+            <div><h2>Categories</h2><p class="muted">Built-in categories can't be changed. Create your own for anything else.</p></div>
+            <button class="btn btn-primary" id="cat-add"><i data-icon="plus"></i>New category</button>
+          </div>
+          <div class="grid-2">
+            <div class="card"><div class="card-head"><h3>Expense categories</h3></div><div id="cat-expense" class="cat-list"></div></div>
+            <div class="card"><div class="card-head"><h3>Income categories</h3></div><div id="cat-income" class="cat-list"></div></div>
+          </div>
+        </section>
+
+        <!-- ================= SETTINGS ================= -->
+        <section class="view" data-view="settings" hidden>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>Profile</h3></div>
+              <div class="profile-head">
+                <div class="avatar avatar-lg" id="set-avatar">?</div>
+                <div><strong id="set-name-display"></strong><p class="muted small" id="set-email"></p><p class="small" id="set-verified"></p></div>
+              </div>
+              <form id="profile-form" novalidate>
+                <label class="field"><span>Display name</span><input name="displayName" maxlength="60" autocomplete="name" /><small class="field-error" data-for="displayName"></small></label>
+                <button class="btn btn-primary" type="submit">Save profile</button>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Preferences</h3></div>
+              <form id="prefs-form" novalidate>
+                <label class="field"><span>Currency</span><select name="currency" id="set-currency"></select></label>
+                <div class="field">
+                  <span>Theme</span>
+                  <div class="segmented" id="set-theme"><button type="button" data-value="light"><i data-icon="sun"></i>Light</button><button type="button" data-value="dark"><i data-icon="moon"></i>Dark</button></div>
+                </div>
+                <button class="btn btn-primary" type="submit">Save preferences</button>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Daily expense reminder</h3></div>
+              <form id="reminder-form" novalidate>
+                <label class="switch-row"><input type="checkbox" name="reminderEnabled" /><span class="switch"></span><span>Remind me to log expenses each day</span></label>
+                <label class="field"><span>Reminder time</span><input type="time" name="reminderTime" value="21:00" /></label>
+                <p class="muted small">You'll get an in-app reminder (and a browser notification if allowed) while the app is open, only on days you haven't logged anything.</p>
+                <div class="btn-row">
+                  <button class="btn btn-primary" type="submit">Save reminder</button>
+                  <button class="btn btn-ghost" type="button" id="notif-permission">Allow browser notifications</button>
+                </div>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Security</h3></div>
+              <div class="setting-row">
+                <div><strong>App PIN</strong><p class="muted small" id="pin-status">Ask for a 4–6 digit PIN when the app opens.</p></div>
+                <div class="btn-row">
+                  <button class="btn btn-outline btn-sm" id="pin-set">Set PIN</button>
+                  <button class="btn btn-ghost btn-sm" id="pin-remove" hidden>Remove</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div><strong>Password</strong><p class="muted small">Change the password you use to sign in.</p></div>
+                <button class="btn btn-outline btn-sm" id="pw-change">Change</button>
+              </div>
+              <div class="setting-row">
+                <div><strong>Sign out</strong><p class="muted small">Sign out on this device.</p></div>
+                <button class="btn btn-outline btn-sm" id="settings-logout">Sign out</button>
+              </div>
+            </div>
+          </div>
+          <div class="card danger-zone">
+            <div class="setting-row">
+              <div><strong>Delete account</strong><p class="muted small">Permanently delete your account, transactions, goals and receipts. This can't be undone.</p></div>
+              <button class="btn btn-danger btn-sm" id="account-delete">Delete account</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Mobile bottom navigation -->
+    <nav class="bottom-nav" aria-label="Quick navigation">
+      <a href="#/dashboard" data-route="dashboard"><i data-icon="home"></i><span>Home</span></a>
+      <a href="#/transactions" data-route="transactions"><i data-icon="list"></i><span>History</span></a>
+      <button class="fab" id="fab-add" aria-label="Add transaction"><i data-icon="plus"></i></button>
+      <a href="#/analytics" data-route="analytics"><i data-icon="pie"></i><span>Analytics</span></a>
+      <button id="more-btn" aria-label="More"><i data-icon="grid"></i><span>More</span></button>
+    </nav>
+  </div>
+
+  <!-- ================= MODALS ================= -->
+  <div class="modal" id="tx-modal" aria-hidden="true" role="dialog" aria-labelledby="tx-modal-title">
+    <form class="modal-card" id="tx-form" novalidate>
+      <div class="modal-head"><h3 id="tx-modal-title">Add transaction</h3><button type="button" class="icon-btn" data-close aria-label="Close"><i data-icon="x"></i></button></div>
+      <div class="modal-body">
+        <div class="type-toggle" role="radiogroup" aria-label="Transaction type">
+          <label><input type="radio" name="type" value="expense" checked /><span class="expense">Expense</span></label>
+          <label><input type="radio" name="type" value="income" /><span class="income">Income</span></label>
+        </div>
+        <label class="field"><span>Title</span><input name="title" maxlength="100" placeholder="e.g. Groceries at D-Mart" required /><small class="field-error" data-for="title"></small></label>
+        <div class="field-row">
+          <label class="field"><span>Amount</span><div class="amount-input"><span id="tx-currency-symbol">₹</span><input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="0.00" required /></div><small class="field-error" data-for="amount"></small></label>
+          <label class="field"><span>Date</span><input name="date" type="date" required /><small class="field-error" data-for="date"></small></label>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>Category</span><select name="category" required></select><small class="field-error" data-for="category"></small></label>
+          <label class="field"><span>Payment method</span><select name="paymentMethod" required></select><small class="field-error" data-for="paymentMethod"></small></label>
+        </div>
+        <label class="field"><span>Description <em class="muted">(optional)</em></span><textarea name="description" rows="2" maxlength="500"></textarea><small class="field-error" data-for="description"></small></label>
+        <div class="field" id="tx-receipt-field">
+          <span>Receipt <em class="muted">(optional image, max 5 MB)</em></span>
+          <div id="tx-receipt-current" class="receipt-current" hidden></div>
+          <input type="file" name="receipt" accept="image/*" />
+          <small class="field-error" data-for="receipt"></small>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="tx-submit">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal" id="receipt-modal" aria-hidden="true" role="dialog" aria-labelledby="receipt-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-head"><h3 id="receipt-title">Receipt</h3><button type="button" class="icon-btn" data-close aria-label="Close"><i data-icon="x"></i></button></div>
+      <div class="modal-body receipt-body"><img id="receipt-img" alt="Receipt image" /></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-danger" id="receipt-delete"><i data-icon="trash"></i>Delete receipt</button>
+        <a class="btn btn-outline" id="receipt-open" target="_blank" rel="noopener"><i data-icon="eye"></i>Open full size</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="category-modal" aria-hidden="true" role="dialog" aria-labelledby="cat-modal-title">
+    <form class="modal-card" id="cat-form" novalidate>
+      <div class="modal-head"><h3 id="cat-modal-title">New category</h3><button type="button" class="icon-btn" data-close aria-label="Close"><i data-icon="x"></i></button></div>
+      <div class="modal-body">
+        <div class="type-toggle" role="radiogroup" aria-label="Category type">
+          <label><input type="radio" name="type" value="expense" checked /><span class="expense">Expense</span></label>
+          <label><input type="radio" name="type" value="income" /><span class="income">Income</span></label>
+        </div>
+        <label class="field"><span>Name</span><input name="name" maxlength="40" placeholder="e.g. Pets" /><small class="field-error" data-for="name"></small></label>
+        <div class="field"><span>Icon</span><div class="icon-picker" id="cat-icons"></div><input type="hidden" name="icon" /></div>
+        <div class="field"><span>Colour</span><div class="color-picker" id="cat-colors"></div><input type="hidden" name="color" /></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal" id="goal-modal" aria-hidden="true" role="dialog" aria-labelledby="goal-modal-title">
+    <form class="modal-card" id="goal-form" novalidate>
+      <div class="modal-head"><h3 id="goal-modal-title">New savings goal</h3><button type="button" class="icon-btn" data-close aria-label="Close"><i data-icon="x"></i></button></div>
+      <div class="modal-body">
+        <label class="field"><span>Goal name</span><input name="name" maxlength="60" placeholder="e.g. Laptop" /><small class="field-error" data-for="name"></small></label>
+        <div class="field-row">
+          <label class="field"><span>Target amount</span><input name="target" type="number" min="1" step="0.01" inputmode="decimal" placeholder="50000" /><small class="field-error" data-for="target"></small></label>
+          <label class="field" id="goal-saved-field"><span>Already saved</span><input name="saved" type="number" min="0" step="0.01" inputmode="decimal" value="0" /><small class="field-error" data-for="saved"></small></label>
+        </div>
+        <label class="field"><span>Target date</span><input name="targetDate" type="date" /><small class="field-error" data-for="targetDate"></small></label>
+        <div class="field"><span>Icon</span><div class="icon-picker" id="goal-icons"></div><input type="hidden" name="icon" /></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save goal</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal" id="recurring-modal" aria-hidden="true" role="dialog" aria-labelledby="rec-modal-title">
+    <form class="modal-card" id="rec-form" novalidate>
+      <div class="modal-head"><h3 id="rec-modal-title">New recurring transaction</h3><button type="button" class="icon-btn" data-close aria-label="Close"><i data-icon="x"></i></button></div>
+      <div class="modal-body">
+        <div class="type-toggle" role="radiogroup" aria-label="Transaction type">
+          <label><input type="radio" name="type" value="expense" checked /><span class="expense">Expense</span></label>
+          <label><input type="radio" name="type" value="income" /><span class="income">Income</span></label>
+        </div>
+        <label class="field"><span>Title</span><input name="title" maxlength="100" placeholder="e.g. House rent" /><small class="field-error" data-for="title"></small></label>
+        <div class="field-row">
+          <label class="field"><span>Amount</span><input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" /><small class="field-error" data-for="amount"></small></label>
+          <label class="field"><span>Repeats</span><select name="frequency"></select></label>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>Category</span><select name="category"></select><small class="field-error" data-for="category"></small></label>
+          <label class="field"><span>Payment method</span><select name="paymentMethod"></select></label>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>Start date</span><input name="startDate" type="date" /><small class="field-error" data-for="startDate"></small></label>
+          <label class="field"><span>End date <em class="muted">(optional)</em></span><input name="endDate" type="date" /><small class="field-error" data-for="endDate"></small></label>
+        </div>
+        <label class="field"><span>Description <em class="muted">(optional)</em></span><input name="description" maxlength="500" /></label>
+        <p class="muted small" id="rec-hint">Entries are created automatically on each due date. If the start date is in the past, missed entries since then are added once.</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal" id="confirm-modal" aria-hidden="true" role="alertdialog" aria-labelledby="confirm-title">
+    <div class="modal-card modal-sm">
+      <div class="modal-head"><h3 id="confirm-title">Are you sure?</h3></div>
+      <div class="modal-body"><p id="confirm-message"></p></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirm-ok">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="prompt-modal" aria-hidden="true" role="dialog" aria-labelledby="prompt-title">
+    <form class="modal-card modal-sm" id="prompt-form" novalidate>
+      <div class="modal-head"><h3 id="prompt-title"></h3><button type="button" class="icon-btn" data-close aria-label="Close"><i data-icon="x"></i></button></div>
+      <div class="modal-body">
+        <p id="prompt-message" class="muted"></p>
+        <label class="field"><span id="prompt-label"></span><input id="prompt-input" autocomplete="off" /><small class="field-error" id="prompt-error"></small></label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-ghost" id="prompt-extra" hidden></button>
+        <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="prompt-ok">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast-root" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,34 @@
+/* Authentication pages (login, register, forgot password) */
+.auth-layout { min-height: 100vh; display: grid; grid-template-columns: minmax(320px, 0.9fr) 1.1fr; }
+
+.auth-aside {
+  background: radial-gradient(circle at 20% 10%, #2a4bb0 0, transparent 50%), linear-gradient(160deg, #1b2f6b, #0d1730);
+  color: #e6ecfa; padding: 40px 48px; display: flex; flex-direction: column; justify-content: space-between;
+}
+.auth-brand { display: flex; align-items: center; gap: 12px; font-size: 1.25rem; }
+.auth-aside .brand-mark { background: rgba(255, 255, 255, .14); box-shadow: none; }
+.auth-pitch h2 { font-size: 2.1rem; font-weight: 800; color: #fff; max-width: 14ch; margin-bottom: 24px; line-height: 1.15; }
+.auth-pitch ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+.auth-pitch li { display: flex; gap: 10px; align-items: center; color: #c9d4ee; }
+.auth-pitch .icon { color: #6ee7b7; }
+.auth-aside small { color: #93a3c8; }
+
+.auth-panel { display: grid; place-items: center; padding: 32px 20px; }
+.auth-card { width: 100%; max-width: 410px; animation: rise .4s var(--ease); }
+.auth-card h1 { margin-bottom: 6px; }
+.auth-card > .muted { margin-bottom: 26px; }
+.auth-row { display: flex; justify-content: space-between; align-items: center; margin: -2px 0 18px; font-size: .88rem; gap: 10px; flex-wrap: wrap; }
+.check { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); cursor: pointer; }
+.auth-switch { margin-top: 22px; text-align: center; color: var(--muted); font-size: .9rem; }
+.pw-field { position: relative; }
+.pw-field input { padding-right: 44px; }
+.pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--muted); cursor: pointer; padding: 8px; display: grid; }
+.pw-toggle .icon { width: 18px; height: 18px; }
+.mobile-only { display: none; margin-bottom: 28px; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+
+@media (max-width: 860px) {
+  .auth-layout { grid-template-columns: 1fr; }
+  .auth-aside { display: none; }
+  .mobile-only { display: flex; }
+}
